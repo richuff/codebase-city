@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Codebase City 3D</title>
+    <style>
+      /*__INLINE_CSS__*/
+    </style>
+  </head>
+  <body>
+    <div id="appRoot" class="city-root">
+      <canvas id="cityCanvas"></canvas>
+
+      <!-- Top HUD -->
+      <header class="hud-top">
+        <div class="hud-brand">
+          <span class="brand-dot"></span>
+          <span id="projectTitle" class="brand-title">Codebase City 3D</span>
+        </div>
+
+        <form id="pathForm" class="path-form">
+          <input
+            id="pathInput"
+            type="text"
+            class="path-input"
+            placeholder="Project path, e.g. D:\Mycode\flowmate"
+            spellcheck="false"
+          />
+          <button type="submit" class="btn-primary">Scan</button>
+        </form>
+
+        <div class="hud-stats" id="statsBar">
+          <span class="stat-pill" id="statFiles">0 files</span>
+          <span class="stat-pill" id="statDistricts">0 districts</span>
+          <span class="stat-pill" id="statLines">0 lines</span>
+          <span class="stat-pill" id="statEdges">0 edges</span>
+        </div>
+
+        <div class="hud-controls">
+          <input
+            id="searchInput"
+            type="search"
+            class="search-input"
+            placeholder="Search file / ext..."
+          />
+          <button id="btnResetView" type="button" class="btn-ghost" title="Smoothly reset camera">Reset</button>
+          <button id="btnTopView" type="button" class="btn-ghost" title="Top-down overview">Top</button>
+          <button id="btnAutoRotate" type="button" class="btn-ghost" title="Toggle auto orbit">Orbit</button>
+          <button id="btnHeatmap" type="button" class="btn-ghost" title="Toggle Git activity & complexity heatmap">Heat</button>
+          <button id="btnBloom" type="button" class="btn-ghost" title="Toggle bloom post-processing">Bloom</button>
+          <button id="btnThemeToggle" type="button" class="btn-ghost" title="Switch Day / Night">Theme</button>
+          <button id="btnSnapshot" type="button" class="btn-ghost" title="Export PNG snapshot">Snap</button>
+        </div>
+      </header>
+
+      <!-- Language Legend -->
+      <aside class="hud-legend" id="legendBar">
+        <button type="button" class="legend-item active" data-lang="all">All</button>
+        <button type="button" class="legend-item" data-lang="ts"><i class="dot dot-ts"></i>TS</button>
+        <button type="button" class="legend-item" data-lang="js"><i class="dot dot-js"></i>JS</button>
+        <button type="button" class="legend-item" data-lang="py"><i class="dot dot-py"></i>Python</button>
+        <button type="button" class="legend-item" data-lang="web"><i class="dot dot-web"></i>Web</button>
+        <button type="button" class="legend-item" data-lang="data"><i class="dot dot-data"></i>Data</button>
+        <button type="button" class="legend-item" data-lang="doc"><i class="dot dot-doc"></i>Doc</button>
+        <span class="legend-hint">Click to select · Double-click to fly</span>
+      </aside>
+
+      <!-- Heatmap Legend -->
+      <aside class="hud-legend hidden" id="heatmapLegend">
+        <span class="heat-label">Low</span>
+        <span class="heat-bar"></span>
+        <span class="heat-label">High churn / complexity</span>
+      </aside>
+
+      <!-- Hover Tooltip -->
+      <div id="hoverTooltip" class="hover-tooltip hidden"></div>
+
+      <!-- Inspector Drawer -->
+      <aside id="inspectorPanel" class="inspector-panel hidden">
+        <div class="inspector-header">
+          <div class="insp-title-wrap">
+            <div class="insp-name-row">
+              <div id="inspName" class="insp-name">filename.ts</div>
+              <span id="inspArchetype" class="archetype-badge">Tower</span>
+            </div>
+            <div id="inspPath" class="insp-path">src/filename.ts</div>
+          </div>
+          <button id="btnCloseInspector" type="button" class="btn-close" title="Close">✕</button>
+        </div>
+
+        <div class="insp-metrics">
+          <div class="metric-box">
+            <span class="metric-label">Lines</span>
+            <strong id="inspLines">0</strong>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Size</span>
+            <strong id="inspSize">0 KB</strong>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Commits</span>
+            <strong id="inspCommits">0</strong>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Out / In</span>
+            <strong id="inspIO">0 / 0</strong>
+          </div>
+        </div>
+
+        <div class="insp-section">
+          <div class="insp-section-title">
+            <span>Dependencies (<span id="inspEdgeCount">0</span>)</span>
+            <span class="dep-key"><i class="k-out"></i>Imports <i class="k-in"></i>Used by</span>
+          </div>
+          <div id="inspDeps" class="dep-list"></div>
+        </div>
+
+        <div class="insp-section insp-code-wrap">
+          <div class="insp-section-title">Code Preview</div>
+          <pre id="inspCode" class="insp-code">Loading...</pre>
+        </div>
+
+        <div class="insp-actions">
+          <button id="btnFocusBuilding" type="button" class="btn-ghost">Focus</button>
+          <button id="btnOpenFile" type="button" class="btn-ghost">Open File</button>
+          <button id="btnAskAi" type="button" class="btn-primary">Ask AI</button>
+        </div>
+      </aside>
+
+      <!-- Loading / Empty Overlay -->
+      <div id="statusOverlay" class="status-overlay">
+        <div class="status-card">
+          <div class="spinner"></div>
+          <div id="statusText">Building 3D Codebase City...</div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      /*__INLINE_JS__*/
+    </script>
+  </body>
+</html>

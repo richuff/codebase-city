@@ -1,0 +1,12 @@
+{
+  "name": "codebase-city",
+  "displayName": "Codebase City 3D",
+  "version": "1.0.0",
+  "description": "将任意本地代码仓库可视化为可交互的 3D 城市：文件夹即街区，代码文件即摩天大楼（高度映射代码行数），模块引用即发光光缆。",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "用 3D 代码城市打开 D:\\Mycode\\flowmate",
+    "分析当前项目里最高的几栋“代码摩天大楼”是否需要拆分",
+    "在 3D 代码城市里看看哪些文件近期改动最频繁"
+  ]
+}
