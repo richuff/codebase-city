@@ -25,9 +25,10 @@
             type="text"
             class="path-input"
             placeholder="Project path, e.g. D:\Mycode\flowmate"
+            data-i18n-placeholder="pathPlaceholder"
             spellcheck="false"
           />
-          <button type="submit" class="btn-primary">Scan</button>
+          <button id="btnScan" type="submit" class="btn-primary" data-i18n="scanBtn">Scan</button>
         </form>
 
         <div class="hud-stats" id="statsBar">
@@ -43,34 +44,83 @@
             type="search"
             class="search-input"
             placeholder="Search file / ext..."
+            data-i18n-placeholder="searchPlaceholder"
           />
-          <button id="btnResetView" type="button" class="btn-ghost" title="Smoothly reset camera">Reset</button>
-          <button id="btnTopView" type="button" class="btn-ghost" title="Top-down overview">Top</button>
-          <button id="btnAutoRotate" type="button" class="btn-ghost" title="Toggle auto orbit">Orbit</button>
-          <button id="btnHeatmap" type="button" class="btn-ghost" title="Toggle Git activity & complexity heatmap">Heat</button>
-          <button id="btnBloom" type="button" class="btn-ghost" title="Toggle bloom post-processing">Bloom</button>
-          <button id="btnThemeToggle" type="button" class="btn-ghost" title="Switch Day / Night">Theme</button>
-          <button id="btnSnapshot" type="button" class="btn-ghost" title="Export PNG snapshot">Snap</button>
+          <button id="btnResetView" type="button" class="btn-ghost" title="Smoothly reset camera" data-i18n="btnReset" data-i18n-title="tipReset">Reset</button>
+          <button id="btnTopView" type="button" class="btn-ghost" title="Top-down overview" data-i18n="btnTop" data-i18n-title="tipTop">Top</button>
+          <button id="btnAutoRotate" type="button" class="btn-ghost" title="Toggle auto orbit" data-i18n="btnOrbit" data-i18n-title="tipOrbit">Orbit</button>
+          <button id="btnHeatmap" type="button" class="btn-ghost" title="Toggle Git activity &amp; complexity heatmap" data-i18n="btnHeat" data-i18n-title="tipHeat">Heat</button>
+          <button id="btnBloom" type="button" class="btn-ghost" title="Toggle bloom post-processing" data-i18n="btnBloom" data-i18n-title="tipBloom">Bloom</button>
+          <button id="btnThemeToggle" type="button" class="btn-ghost" title="Switch to Day mode" data-i18n="btnTheme">Theme</button>
+          <button id="btnSnapshot" type="button" class="btn-ghost" title="Export PNG snapshot" data-i18n="btnSnap" data-i18n-title="tipSnap">Snap</button>
+          <div class="settings-wrap" id="settingsWrap">
+            <button
+              id="btnSettings"
+              type="button"
+              class="btn-ghost btn-icon"
+              title="Settings"
+              aria-label="Settings"
+              aria-haspopup="true"
+              aria-expanded="false"
+              aria-controls="settingsPopover"
+              data-i18n-title="settingsBtnTip"
+              data-i18n-aria-label="settingsBtnTip"
+            >
+              <span class="settings-gear" aria-hidden="true">⚙</span>
+            </button>
+            <div
+              id="settingsPopover"
+              class="settings-popover hidden"
+              role="dialog"
+              aria-labelledby="settingsPopoverTitle"
+            >
+              <div class="settings-header">
+                <span id="settingsPopoverTitle" class="settings-title" data-i18n="settingsTitle">Settings</span>
+              </div>
+              <div class="settings-row">
+                <span class="settings-label" data-i18n="settingsLanguage">Language</span>
+                <div
+                  class="lang-segmented"
+                  role="group"
+                  aria-label="Language"
+                  data-i18n-aria-label="settingsLanguage"
+                >
+                  <button
+                    type="button"
+                    class="lang-seg-btn active"
+                    data-ui-lang="en"
+                    aria-pressed="true"
+                  >EN</button>
+                  <button
+                    type="button"
+                    class="lang-seg-btn"
+                    data-ui-lang="zh"
+                    aria-pressed="false"
+                  >中文</button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </header>
 
       <!-- Language Legend -->
       <aside class="hud-legend" id="legendBar">
-        <button type="button" class="legend-item active" data-lang="all">All</button>
-        <button type="button" class="legend-item" data-lang="ts"><i class="dot dot-ts"></i>TS</button>
-        <button type="button" class="legend-item" data-lang="js"><i class="dot dot-js"></i>JS</button>
-        <button type="button" class="legend-item" data-lang="py"><i class="dot dot-py"></i>Python</button>
-        <button type="button" class="legend-item" data-lang="web"><i class="dot dot-web"></i>Web</button>
-        <button type="button" class="legend-item" data-lang="data"><i class="dot dot-data"></i>Data</button>
-        <button type="button" class="legend-item" data-lang="doc"><i class="dot dot-doc"></i>Doc</button>
-        <span class="legend-hint">Click to select · Double-click to fly</span>
+        <button type="button" class="legend-item active" data-lang="all"><span data-i18n="legendAll">All</span></button>
+        <button type="button" class="legend-item" data-lang="ts"><i class="dot dot-ts"></i><span data-i18n="legendTs">TS</span></button>
+        <button type="button" class="legend-item" data-lang="js"><i class="dot dot-js"></i><span data-i18n="legendJs">JS</span></button>
+        <button type="button" class="legend-item" data-lang="py"><i class="dot dot-py"></i><span data-i18n="legendPy">Python</span></button>
+        <button type="button" class="legend-item" data-lang="web"><i class="dot dot-web"></i><span data-i18n="legendWeb">Web</span></button>
+        <button type="button" class="legend-item" data-lang="data"><i class="dot dot-data"></i><span data-i18n="legendData">Data</span></button>
+        <button type="button" class="legend-item" data-lang="doc"><i class="dot dot-doc"></i><span data-i18n="legendDoc">Doc</span></button>
+        <span class="legend-hint" data-i18n="legendHint">Click to select · Double-click to fly</span>
       </aside>
 
       <!-- Heatmap Legend -->
       <aside class="hud-legend hidden" id="heatmapLegend">
-        <span class="heat-label">Low</span>
+        <span class="heat-label" data-i18n="heatLow">Low</span>
         <span class="heat-bar"></span>
-        <span class="heat-label">High churn / complexity</span>
+        <span class="heat-label" data-i18n="heatHigh">High churn / complexity</span>
       </aside>
 
       <!-- Hover Tooltip -->
@@ -86,52 +136,60 @@
             </div>
             <div id="inspPath" class="insp-path">src/filename.ts</div>
           </div>
-          <button id="btnCloseInspector" type="button" class="btn-close" title="Close">✕</button>
+          <button
+            id="btnCloseInspector"
+            type="button"
+            class="btn-close"
+            title="Close"
+            aria-label="Close"
+            data-i18n-title="btnCloseTip"
+            data-i18n-aria-label="btnCloseTip"
+          >✕</button>
         </div>
 
         <div class="insp-metrics">
           <div class="metric-box">
-            <span class="metric-label">Lines</span>
+            <span class="metric-label" data-i18n="metricLines">Lines</span>
             <strong id="inspLines">0</strong>
           </div>
           <div class="metric-box">
-            <span class="metric-label">Size</span>
+            <span class="metric-label" data-i18n="metricSize">Size</span>
             <strong id="inspSize">0 KB</strong>
           </div>
           <div class="metric-box">
-            <span class="metric-label">Commits</span>
+            <span class="metric-label" data-i18n="metricCommits">Commits</span>
             <strong id="inspCommits">0</strong>
           </div>
           <div class="metric-box">
-            <span class="metric-label">Out / In</span>
+            <span class="metric-label" data-i18n="metricIO">Out / In</span>
             <strong id="inspIO">0 / 0</strong>
           </div>
         </div>
 
         <div class="insp-section">
           <div class="insp-section-title">
-            <span>Dependencies (<span id="inspEdgeCount">0</span>)</span>
-            <span class="dep-key"><i class="k-out"></i>Imports <i class="k-in"></i>Used by</span>
+            <span><span data-i18n="inspDepsTitle">Dependencies</span> (<span id="inspEdgeCount">0</span>)</span>
+            <span class="dep-key"><i class="k-out"></i><span data-i18n="depKeyImports">Imports</span> <i class="k-in"></i><span data-i18n="depKeyUsedBy">Used by</span></span>
           </div>
           <div id="inspDeps" class="dep-list"></div>
         </div>
 
         <div class="insp-section insp-code-wrap">
-          <div class="insp-section-title">Code Preview</div>
+          <div class="insp-section-title" data-i18n="inspCodeTitle">Code Preview</div>
           <pre id="inspCode" class="insp-code">Loading...</pre>
         </div>
 
         <div class="insp-actions">
-          <button id="btnFocusBuilding" type="button" class="btn-ghost">Focus</button>
-          <button id="btnOpenFile" type="button" class="btn-ghost">Open File</button>
-          <button id="btnAskAi" type="button" class="btn-primary">Ask AI</button>
+          <button id="btnFocusBuilding" type="button" class="btn-ghost" data-i18n="btnFocus">Focus</button>
+          <button id="btnOpenFile" type="button" class="btn-ghost" data-i18n="btnOpenFile">Open File</button>
+          <button id="btnAskAi" type="button" class="btn-primary" data-i18n="btnAskAi">Ask AI</button>
         </div>
       </aside>
 
       <!-- Loading / Empty Overlay -->
       <div id="statusOverlay" class="status-overlay">
         <div class="status-card">
-          <div class="spinner"></div>
+          <div id="statusSpinner" class="spinner"></div>
           <div id="statusText">Building 3D Codebase City...</div>
         </div>
       </div>

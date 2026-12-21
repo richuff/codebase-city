@@ -12,10 +12,17 @@ import {
   applyHostStyleVariables,
 } from '@modelcontextprotocol/ext-apps';
 import { z } from 'zod';
-import { createCloudDome, createSkyDome } from './textures.js';
-import { ARCHETYPE_LABELS, buildProceduralBuilding } from './architecture.js';
+import { createCloudDome, createDistrictSignTexture, createSkyDome } from './textures.js';
+import { buildProceduralBuilding } from './architecture.js';
 import { buildUrbanEnvironment, createSelectionFX, DECK_TOP_Y } from './environment.js';
 import { buildDependencyNetwork } from './cables.js';
+import {
+  getArchetypeLabel,
+  getMessages,
+  loadSavedLang,
+  normalizeLang,
+  saveLang,
+} from './i18n.js';
 
 const app = new App({ name: 'Codebase City 3D', version: '2.0.0' }, {});
 
@@ -32,6 +39,7 @@ const statEdges = document.getElementById('statEdges');
 const hoverTooltip = document.getElementById('hoverTooltip');
 const inspectorPanel = document.getElementById('inspectorPanel');
 const statusOverlay = document.getElementById('statusOverlay');
+const statusSpinner = document.getElementById('statusSpinner');
 const statusText = document.getElementById('statusText');
 
 const inspName = document.getElementById('inspName');
@@ -52,6 +60,10 @@ const btnHeatmap = document.getElementById('btnHeatmap');
 const btnBloom = document.getElementById('btnBloom');
 const btnThemeToggle = document.getElementById('btnThemeToggle');
 const btnSnapshot = document.getElementById('btnSnapshot');
+const settingsWrap = document.getElementById('settingsWrap');
+const btnSettings = document.getElementById('btnSettings');
+const settingsPopover = document.getElementById('settingsPopover');
+const langSegButtons = Array.from(document.querySelectorAll('[data-ui-lang]'));
 const btnCloseInspector = document.getElementById('btnCloseInspector');
 const btnFocusBuilding = document.getElementById('btnFocusBuilding');
 const btnOpenFile = document.getElementById('btnOpenFile');
@@ -147,6 +159,7 @@ scene.add(selectionFX.group);
 let skyDome = null;
 let cloudDome = null;
 let currentTheme = 'dark';
+let currentLang = loadSavedLang();
 let currentCity = null;
 let bloomEnabled = true;
 let heatmapMode = false;
@@ -155,12 +168,17 @@ let buildingEntries = [];
 let raycastTargets = [];
 let buildingMap = new Map();
 let hotspotBeacons = [];
+let districtSigns = [];
 let cableNetwork = null;
 
 let selectedEntry = null;
 let hoveredEntry = null;
 let activeLangFilter = 'all';
 let searchQuery = '';
+let currentStatusState = { key: 'statusBuilding', params: {}, loading: true };
+let inspCodeState = { status: 'idle', error: '' };
+let askAiState = 'idle';
+let inspectRequestSeq = 0;
 
 // Smooth Camera Fly-to Animator
 let cameraAnim = null;
@@ -250,18 +268,243 @@ function applyThemeScene(theme) {
     bloomPass.strength = 0.42;
     bloomPass.radius = 0.55;
   }
+
+  updateThemeButtonTitle();
 }
 
-applyThemeScene('dark');
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
-function showStatus(msg) {
-  statusText.textContent = msg;
+function getDistrictSignLabels(district) {
+  const m = getMessages(currentLang);
+  return {
+    title: m.formatDistrictName(district.name),
+    stats: m.formatDistrictSignStats(district.fileCount, district.totalLines),
+  };
+}
+
+function updateThemeButtonTitle() {
+  const m = getMessages(currentLang);
+  btnThemeToggle.title = currentTheme === 'dark' ? m.tipThemeToLight : m.tipThemeToDark;
+}
+
+function updateStatsBar() {
+  const m = getMessages(currentLang);
+  const summary = currentCity?.summary;
+  statFiles.textContent = m.formatFiles(summary?.totalFiles ?? 0);
+  statDistricts.textContent = m.formatDistricts(summary?.totalDistricts ?? 0);
+  statLines.textContent = m.formatLines(summary?.totalLines ?? 0);
+  statEdges.textContent = m.formatEdges(summary?.totalEdges ?? 0);
+}
+
+function updateDistrictSigns() {
+  for (const sign of districtSigns) {
+    const district = sign.userData?.district;
+    if (!district || !sign.material) continue;
+    const prevMap = sign.material.map;
+    sign.material.map = createDistrictSignTexture(
+      district,
+      currentTheme,
+      getDistrictSignLabels(district)
+    );
+    sign.material.needsUpdate = true;
+    if (prevMap) prevMap.dispose();
+  }
+}
+
+function resolveStatusMessage(state) {
+  const m = getMessages(currentLang);
+  switch (state.key) {
+    case 'statusBuilding':
+      return m.statusBuilding;
+    case 'statusEmptyCity':
+      return m.statusEmptyCity;
+    case 'statusScanning':
+      return m.formatScanning(state.params?.target || '');
+    case 'statusScanFailed':
+      return m.formatScanFailed(state.params?.error || '');
+    case 'statusInitFailed':
+      return m.formatInitFailed(state.params?.error || '');
+    default:
+      return state.text || m.statusBuilding;
+  }
+}
+
+function renderStatusOverlay() {
+  statusText.textContent = resolveStatusMessage(currentStatusState);
+  if (statusSpinner) {
+    statusSpinner.classList.toggle('hidden', !currentStatusState.loading);
+  }
+}
+
+function showStatus(key, params = {}, loading = true) {
+  currentStatusState = { key, params, loading };
+  renderStatusOverlay();
   statusOverlay.classList.remove('hidden');
 }
 
 function hideStatus() {
   statusOverlay.classList.add('hidden');
 }
+
+function renderAskAiButton() {
+  const m = getMessages(currentLang);
+  switch (askAiState) {
+    case 'sending':
+      btnAskAi.textContent = m.askAiSending;
+      break;
+    case 'rejected':
+      btnAskAi.textContent = m.askAiRejected;
+      break;
+    case 'sent':
+      btnAskAi.textContent = m.askAiSent;
+      break;
+    case 'unsupported':
+      btnAskAi.textContent = m.askAiUnsupported;
+      break;
+    default:
+      btnAskAi.textContent = m.btnAskAi;
+      break;
+  }
+}
+
+function renderInspectorDeps(b) {
+  const m = getMessages(currentLang);
+  const relatedEdges = (currentCity?.edges || []).filter((e) => e.from === b.id || e.to === b.id);
+  inspEdgeCount.textContent = String(relatedEdges.length);
+  inspDeps.innerHTML = '';
+
+  if (relatedEdges.length === 0) {
+    const emptyEl = document.createElement('span');
+    emptyEl.className = 'metric-label';
+    emptyEl.textContent = m.inspNoDeps;
+    inspDeps.appendChild(emptyEl);
+    return;
+  }
+
+  for (const edge of relatedEdges.slice(0, 28)) {
+    const isOut = edge.from === b.id;
+    const targetId = isOut ? edge.to : edge.from;
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = `dep-chip ${isOut ? 'dep-out' : 'dep-in'}`;
+    chip.title = m.formatDepChipTitle(isOut, targetId);
+    chip.textContent = `${isOut ? '→' : '←'} ${targetId}`;
+    chip.addEventListener('click', () => {
+      const target = buildingMap.get(targetId);
+      if (target) {
+        selectBuilding(target.building, true);
+      }
+    });
+    inspDeps.appendChild(chip);
+  }
+}
+
+function renderInspectorCodeStatus() {
+  const m = getMessages(currentLang);
+  if (inspCodeState.status === 'loading') {
+    inspCode.textContent = m.codeLoading;
+  } else if (inspCodeState.status === 'empty') {
+    inspCode.textContent = m.codeEmpty;
+  } else if (inspCodeState.status === 'error') {
+    inspCode.textContent = m.formatCodeFailed(inspCodeState.error);
+  }
+}
+
+function refreshInspectorLocale() {
+  if (!selectedEntry?.building) return;
+  const b = selectedEntry.building;
+  inspArchetype.textContent = getArchetypeLabel(b.archetype, currentLang);
+  renderInspectorDeps(b);
+  renderInspectorCodeStatus();
+  renderAskAiButton();
+}
+
+function renderHoverTooltip(b) {
+  const m = getMessages(currentLang);
+  const archLabel = getArchetypeLabel(b.archetype, currentLang);
+  const districtLabel = m.formatDistrictName(b.district);
+  const kb = (b.bytes / 1024).toFixed(1);
+  const depInfo =
+    (b.outDegree || 0) + (b.inDegree || 0) > 0
+      ? `<br/>${escapeHtml(m.formatTooltipDeps(b.outDegree || 0, b.inDegree || 0))}`
+      : '';
+  hoverTooltip.innerHTML =
+    `<div class="tt-head"><strong>${escapeHtml(b.name)}</strong><span class="tt-badge">${escapeHtml(archLabel)}</span></div>` +
+    `<div class="tt-meta">${escapeHtml(m.formatTooltipDistrict(districtLabel))}</div>` +
+    `<div class="tt-meta">${escapeHtml(m.formatTooltipMetrics(b.lines, kb, b.commits || 0))}${depInfo}</div>`;
+}
+
+function applyLanguage(lang, { persist = true } = {}) {
+  currentLang = persist ? saveLang(lang) : normalizeLang(lang);
+  const m = getMessages(currentLang);
+
+  document.documentElement.lang = currentLang === 'zh' ? 'zh-CN' : 'en';
+  document.title = m.docTitle;
+
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    const key = el.getAttribute('data-i18n');
+    if (key && typeof m[key] === 'string') {
+      el.textContent = m[key];
+    }
+  });
+
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-placeholder');
+    if (key && typeof m[key] === 'string') {
+      el.placeholder = m[key];
+    }
+  });
+
+  document.querySelectorAll('[data-i18n-title]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-title');
+    if (key && typeof m[key] === 'string') {
+      el.title = m[key];
+    }
+  });
+
+  document.querySelectorAll('[data-i18n-aria-label]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-aria-label');
+    if (key && typeof m[key] === 'string') {
+      el.setAttribute('aria-label', m[key]);
+    }
+  });
+
+  langSegButtons.forEach((btn) => {
+    const active = btn.dataset.uiLang === currentLang;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+
+  projectTitle.textContent = currentCity?.projectName || m.brandFallback;
+  updateThemeButtonTitle();
+  updateStatsBar();
+  updateDistrictSigns();
+  renderAskAiButton();
+  refreshInspectorLocale();
+
+  if (!hoverTooltip.classList.contains('hidden') && hoveredEntry?.building) {
+    renderHoverTooltip(hoveredEntry.building);
+  }
+  if (!statusOverlay.classList.contains('hidden')) {
+    renderStatusOverlay();
+  }
+}
+
+function setSettingsOpen(open) {
+  settingsPopover.classList.toggle('hidden', !open);
+  btnSettings.classList.toggle('active', open);
+  btnSettings.setAttribute('aria-expanded', String(open));
+}
+
+applyThemeScene('dark');
+applyLanguage(currentLang, { persist: false });
 
 function resizeRenderer() {
   const width = canvas.clientWidth || window.innerWidth;
@@ -319,6 +562,7 @@ function buildCity(data, preserveCamera = false) {
   raycastTargets = [];
   buildingMap = new Map();
   hotspotBeacons = [];
+  districtSigns = [];
   cableNetwork = null;
   selectedEntry = null;
   hoveredEntry = null;
@@ -329,16 +573,14 @@ function buildCity(data, preserveCamera = false) {
   }
 
   pathInput.value = data.rootDir || '';
-  projectTitle.textContent = data.projectName || 'Codebase City 3D';
-  statFiles.textContent = `${data.summary.totalFiles} files`;
-  statDistricts.textContent = `${data.summary.totalDistricts} districts`;
-  statLines.textContent = `${data.summary.totalLines.toLocaleString()} lines`;
-  statEdges.textContent = `${data.summary.totalEdges} edges`;
+  projectTitle.textContent = data.projectName || getMessages(currentLang).brandFallback;
+  updateStatsBar();
 
   fitShadowCamera(data.bounds);
 
   // 1. Urban environment (ground, curbs, decks, streetlamps, lane dashes, district signs, stars)
-  const envGroup = buildUrbanEnvironment(data, currentTheme);
+  const envGroup = buildUrbanEnvironment(data, currentTheme, { getDistrictSignLabels });
+  districtSigns = envGroup.userData.districtSigns || [];
   cityGroup.add(envGroup);
 
   // 2. Procedural layered buildings
@@ -361,13 +603,18 @@ function buildCity(data, preserveCamera = false) {
     selectedEntry = buildingMap.get(prevSelectedId);
     selectionFX.attachTo(selectedEntry);
     cableNetwork.setSelected(prevSelectedId);
+    refreshInspectorLocale();
   }
 
   applyVisualState();
   if (!preserveCamera) {
     resetCameraView(false);
   }
-  hideStatus();
+  if (!data.buildings || data.buildings.length === 0) {
+    showStatus('statusEmptyCity', {}, false);
+  } else {
+    hideStatus();
+  }
 }
 
 function applyVisualState() {
@@ -479,42 +726,21 @@ async function selectBuilding(b, flyClose = false) {
   focusEntry(entry, flyClose);
 
   inspName.textContent = b.name;
-  inspArchetype.textContent = ARCHETYPE_LABELS[b.archetype] || 'Building';
+  inspArchetype.textContent = getArchetypeLabel(b.archetype, currentLang);
   inspPath.textContent = b.id;
   inspLines.textContent = String(b.lines);
   inspSize.textContent = `${(b.bytes / 1024).toFixed(1)} KB`;
   inspCommits.textContent = String(b.commits || 0);
   inspIO.textContent = `${b.outDegree || 0} / ${b.inDegree || 0}`;
 
-  const relatedEdges = (currentCity?.edges || []).filter((e) => e.from === b.id || e.to === b.id);
-  inspEdgeCount.textContent = String(relatedEdges.length);
-  inspDeps.innerHTML = '';
-
-  if (relatedEdges.length === 0) {
-    inspDeps.innerHTML = '<span class="metric-label">No static imports or dependents</span>';
-  } else {
-    for (const edge of relatedEdges.slice(0, 28)) {
-      const isOut = edge.from === b.id;
-      const targetId = isOut ? edge.to : edge.from;
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = `dep-chip ${isOut ? 'dep-out' : 'dep-in'}`;
-      chip.title = isOut ? `Imports ${targetId}` : `Imported by ${targetId}`;
-      chip.textContent = `${isOut ? '→' : '←'} ${targetId}`;
-      chip.addEventListener('click', () => {
-        const target = buildingMap.get(targetId);
-        if (target) {
-          selectBuilding(target.building, true);
-        }
-      });
-      inspDeps.appendChild(chip);
-    }
-  }
+  renderInspectorDeps(b);
 
   const caps = app.getHostCapabilities();
   btnAskAi.classList.toggle('hidden', !caps?.message);
 
-  inspCode.textContent = 'Loading preview...';
+  const reqId = ++inspectRequestSeq;
+  inspCodeState = { status: 'loading', error: '' };
+  renderInspectorCodeStatus();
   inspectorPanel.classList.remove('hidden');
 
   try {
@@ -522,10 +748,19 @@ async function selectBuilding(b, flyClose = false) {
       name: 'inspect_file',
       arguments: { rootDir: currentCity.rootDir, relPath: b.id },
     });
+    if (reqId !== inspectRequestSeq) return;
     const details = res.structuredContent;
-    inspCode.textContent = details?.preview || '(empty file)';
+    if (details?.preview) {
+      inspCodeState = { status: 'loaded', error: '' };
+      inspCode.textContent = details.preview;
+    } else {
+      inspCodeState = { status: 'empty', error: '' };
+      renderInspectorCodeStatus();
+    }
   } catch (err) {
-    inspCode.textContent = `Preview failed: ${err?.message || err}`;
+    if (reqId !== inspectRequestSeq) return;
+    inspCodeState = { status: 'error', error: String(err?.message || err) };
+    renderInspectorCodeStatus();
   }
 }
 
@@ -541,17 +776,9 @@ canvas.addEventListener('pointermove', (ev) => {
     const b = hits[0].object.userData.building;
     hoveredEntry = buildingMap.get(b.id) || null;
     canvas.style.cursor = 'pointer';
-    const archLabel = ARCHETYPE_LABELS[b.archetype] || 'Building';
-    const depInfo =
-      (b.outDegree || 0) + (b.inDegree || 0) > 0
-        ? `<br/>Deps: →${b.outDegree || 0} · ←${b.inDegree || 0}`
-        : '';
-    hoverTooltip.innerHTML =
-      `<div class="tt-head"><strong>${b.name}</strong><span class="tt-badge">${archLabel}</span></div>` +
-      `<div class="tt-meta">District: ${b.district}</div>` +
-      `<div class="tt-meta">${b.lines} lines · ${(b.bytes / 1024).toFixed(1)} KB${b.commits ? ` · ${b.commits} commits` : ''}${depInfo}</div>`;
-    hoverTooltip.style.left = `${Math.min(rect.width - 250, ev.clientX - rect.left + 14)}px`;
-    hoverTooltip.style.top = `${Math.min(rect.height - 105, ev.clientY - rect.top + 14)}px`;
+    renderHoverTooltip(b);
+    hoverTooltip.style.left = `${Math.max(8, Math.min(rect.width - 250, ev.clientX - rect.left + 14))}px`;
+    hoverTooltip.style.top = `${Math.max(8, Math.min(rect.height - 105, ev.clientY - rect.top + 14))}px`;
     hoverTooltip.classList.remove('hidden');
   } else {
     hoveredEntry = null;
@@ -584,7 +811,7 @@ pathForm.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const target = pathInput.value.trim();
   if (!target) return;
-  showStatus(`Scanning ${target} ...`);
+  showStatus('statusScanning', { target }, true);
   try {
     const res = await app.callServerTool({
       name: 'scan_directory',
@@ -596,7 +823,7 @@ pathForm.addEventListener('submit', async (ev) => {
       hideStatus();
     }
   } catch (err) {
-    showStatus(`Scan failed: ${err?.message || err}`);
+    showStatus('statusScanFailed', { error: String(err?.message || err) }, false);
     setTimeout(hideStatus, 2200);
   }
 });
@@ -657,6 +884,35 @@ btnSnapshot.addEventListener('click', () => {
   a.click();
 });
 
+btnSettings.addEventListener('click', (ev) => {
+  ev.stopPropagation();
+  const isOpen = !settingsPopover.classList.contains('hidden');
+  setSettingsOpen(!isOpen);
+});
+
+langSegButtons.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const nextLang = btn.dataset.uiLang;
+    if (nextLang) {
+      applyLanguage(nextLang, { persist: true });
+    }
+  });
+});
+
+document.addEventListener('pointerdown', (ev) => {
+  if (settingsPopover.classList.contains('hidden')) return;
+  if (!settingsWrap.contains(ev.target)) {
+    setSettingsOpen(false);
+  }
+});
+
+document.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape' && !settingsPopover.classList.contains('hidden')) {
+    setSettingsOpen(false);
+    btnSettings.focus();
+  }
+});
+
 btnCloseInspector.addEventListener('click', () => {
   selectedEntry = null;
   selectionFX.attachTo(null);
@@ -688,31 +944,32 @@ btnOpenFile.addEventListener('click', async () => {
 btnAskAi.addEventListener('click', async () => {
   if (!selectedEntry || !currentCity) return;
   const b = selectedEntry.building;
-  const prevText = btnAskAi.textContent;
+  const m = getMessages(currentLang);
+  const archLabel = getArchetypeLabel(b.archetype, currentLang);
   btnAskAi.disabled = true;
-  btnAskAi.textContent = 'Sending...';
+  askAiState = 'sending';
+  renderAskAiButton();
   try {
     const result = await app.sendMessage({
       role: 'user',
       content: [
         {
           type: 'text',
-          text: `Analyze \`${b.id}\` from Codebase City 3D (${ARCHETYPE_LABELS[b.archetype] || 'File'}, ${b.lines} lines, ${b.outDegree || 0} outgoing imports, ${b.inDegree || 0} incoming dependents): explain its core responsibilities, coupling risks, and refactoring opportunities.`,
+          text: m.formatAskAiPrompt(b, archLabel),
         },
       ],
     });
-    if (result?.isError) {
-      btnAskAi.textContent = 'Rejected';
-    } else {
-      btnAskAi.textContent = 'Sent ✓';
-    }
+    askAiState = result?.isError ? 'rejected' : 'sent';
+    renderAskAiButton();
   } catch (err) {
-    btnAskAi.textContent = 'Unsupported';
+    askAiState = 'unsupported';
+    renderAskAiButton();
     console.warn('sendMessage failed:', err);
   } finally {
     setTimeout(() => {
       btnAskAi.disabled = false;
-      btnAskAi.textContent = prevText;
+      askAiState = 'idle';
+      renderAskAiButton();
     }, 1800);
   }
 });
@@ -771,7 +1028,11 @@ requestAnimationFrame(animate);
 
 // MCP App lifecycle
 app.ontoolinput = ({ arguments: args }) => {
-  showStatus(args?.path ? `Scanning ${args.path} ...` : 'Building 3D Codebase City...');
+  if (args?.path) {
+    showStatus('statusScanning', { target: args.path }, true);
+  } else {
+    showStatus('statusBuilding', {}, true);
+  }
 };
 
 app.ontoolresult = (result) => {
@@ -804,5 +1065,5 @@ async function init() {
 }
 
 init().catch((err) => {
-  showStatus(`Initialization failed: ${err?.message || err}`);
+  showStatus('statusInitFailed', { error: String(err?.message || err) }, false);
 });

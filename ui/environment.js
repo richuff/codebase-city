@@ -9,9 +9,10 @@ import {
 
 export const DECK_TOP_Y = 0.28;
 
-export function buildUrbanEnvironment(cityData, theme) {
+export function buildUrbanEnvironment(cityData, theme, options = {}) {
   const isLight = theme === 'light';
   const envGroup = new THREE.Group();
+  const districtSigns = [];
   const bounds = cityData.bounds || { minX: -20, maxX: 20, minZ: -20, maxZ: 20 };
   const span = Math.max(
     60,
@@ -135,10 +136,13 @@ export function buildUrbanEnvironment(cityData, theme) {
     }
 
     // Floating glass district nameplate
-    const sign = createDistrictSignSprite(d, theme);
+    const signLabels = options.getDistrictSignLabels ? options.getDistrictSignLabels(d) : null;
+    const sign = createDistrictSignSprite(d, theme, signLabels);
     sign.position.set(d.x, 1.05, d.z + d.depth / 2 + 1.3);
     envGroup.add(sign);
+    districtSigns.push(sign);
   }
+  envGroup.userData.districtSigns = districtSigns;
 
   // 3. Instanced Streetlamps (only 2 draw calls for the whole city!)
   if (lampPositions.length > 0) {

@@ -479,7 +479,7 @@ export function getScannerRingTexture() {
   return scannerRingTex;
 }
 
-export function createDistrictSignSprite(district, theme) {
+export function createDistrictSignTexture(district, theme, labels = null) {
   const isLight = theme === 'light';
   const accent = LANG_PALETTE[district.dominantLang] || '#38bdf8';
 
@@ -508,20 +508,28 @@ export function createDistrictSignSprite(district, theme) {
   ctx.fillStyle = accent;
   ctx.fill();
 
+  const fontStack = '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+
   // Directory name
-  const title = district.name.length > 22 ? `${district.name.slice(0, 20)}…` : district.name;
+  const rawTitle = labels?.title ?? district.name;
+  const title = rawTitle.length > 22 ? `${rawTitle.slice(0, 20)}…` : rawTitle;
   ctx.fillStyle = isLight ? '#0f172a' : '#f1f5f9';
-  ctx.font = '700 40px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  ctx.font = `700 40px ${fontStack}`;
   ctx.textBaseline = 'middle';
   ctx.fillText(title, pad + 46, pad + 48);
 
   // Sub-metrics line
-  const stats = `${district.fileCount} files  ·  ${district.totalLines.toLocaleString()} lines`;
+  const stats =
+    labels?.stats ?? `${district.fileCount} files  ·  ${district.totalLines.toLocaleString()} lines`;
   ctx.fillStyle = isLight ? '#475569' : '#94a3b8';
-  ctx.font = '500 26px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  ctx.font = `500 26px ${fontStack}`;
   ctx.fillText(stats, pad + 46, pad + 95);
 
-  const tex = configureTexture(c, true, false);
+  return configureTexture(c, true, false);
+}
+
+export function createDistrictSignSprite(district, theme, labels = null) {
+  const tex = createDistrictSignTexture(district, theme, labels);
   const mat = new THREE.SpriteMaterial({
     map: tex,
     transparent: true,
@@ -529,6 +537,7 @@ export function createDistrictSignSprite(district, theme) {
     depthTest: true,
   });
   const sprite = new THREE.Sprite(mat);
+  sprite.userData.district = district;
   const worldW = Math.max(4.6, Math.min(8.6, district.width * 0.68));
   sprite.scale.set(worldW, worldW * (148 / 640), 1);
   return sprite;
